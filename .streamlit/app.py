@@ -596,10 +596,10 @@ with tabs[3]:
         </div>
         """, unsafe_allow_html=True)
 
-# [탭 5] 관계자 전용 자료 등록 및 수정/삭제 + 지도 핀 추가/삭제
+# [탭 5] 관계자 전용 자료 등록 및 수정/삭제 + 지도 핀 추가/수정/삭제
 if st.session_state.is_admin:
     with tabs[4]:
-        admin_tab1, admin_tab2 = st.tabs(["📚 조사 자료 등록·수정", "📍 유적지 지도 핀 추가·삭제"])
+        admin_tab1, admin_tab2 = st.tabs(["📚 조사 자료 등록·수정", "📍 유적지 지도 핀 추가·수정·삭제"])
 
         # 서브탭 1: 자료 등록 및 수정/삭제
         with admin_tab1:
@@ -672,7 +672,7 @@ if st.session_state.is_admin:
                         st.warning("삭제되었습니다.")
                         st.rerun()
 
-        # 서브탭 2: 지도 위 클릭으로 좌표 확인 후 새 핀 추가 & 기존 핀 삭제
+        # 서브탭 2: 지도 위 클릭으로 좌표 확인 후 새 핀 추가 & 기존 핀 수정/삭제
         with admin_tab2:
             st.subheader("📍 새 유적지 지도 핀 추가")
             st.caption("아래 지도에서 원하는 위치를 클릭하면 그 자리에 위도·경도 좌표 말풍선이 바로 뜹니다. 확인된 숫자를 아래 칸에 입력해 주세요.")
@@ -725,12 +725,38 @@ if st.session_state.is_admin:
                                 st.error("저장 중 오류가 발생했습니다.")
 
             st.markdown("---")
-            st.subheader("🗑️ 등록된 지도 핀 삭제")
+            st.subheader("🗂️ 기존 등록 지도 핀 수정 / 삭제 관리")
             for idx, loc in enumerate(locations_data):
-                col_info, col_del = st.columns([4, 1])
-                col_info.markdown(f"**📍 {loc['name']}** — {loc['summary']}")
-                if col_del.button("삭제", key=f"del_pin_{loc['id']}"):
-                    locations_data.pop(idx)
-                    save_json_to_github("data/locations.json", locations_data, f"Delete map pin: {loc['name']}", "local_locations")
-                    st.warning("삭제되었습니다.")
-                    st.rerun()
+                with st.expander(f"핀 관리: {loc['name']} ({loc.get('period', '4·3 유적')})"):
+                    ep1, ep2 = st.columns(2)
+                    edit_pin_name = ep1.text_input("장소 이름 수정", value=loc["name"], key=f"pname_{loc['id']}")
+                    edit_pin_period = ep2.text_input("시기/분류 수정", value=loc.get("period", "1948년 유적"), key=f"pperiod_{loc['id']}")
+
+                    elat_col, elon_col = st.columns(2)
+                    edit_pin_lat = elat_col.number_input("위도 (lat) 수정", value=float(loc["lat"]), format="%.6f", step=0.0001, key=f"plat_{loc['id']}")
+                    edit_pin_lon = elon_col.number_input("경도 (lon) 수정", value=float(loc["lon"]), format="%.6f", step=0.0001, key=f"plon_{loc['id']}")
+
+                    edit_pin_summary = st.text_input("한 줄 요약 수정", value=loc["summary"], key=f"psummary_{loc['id']}")
+                    edit_pin_detail = st.text_area("상세 설명 수정", value=loc.get("detail", loc["summary"]), height=120, key=f"pdetail_{loc['id']}")
+                    edit_pin_image = st.file_uploader("현장 사진 교체 (선택 - 미첨부 시 기존 사진 유지)", type=["png", "jpg", "jpeg"], key=f"pimg_{loc['id']}")
+
+                    pb1, pb2 = st.columns([1, 5])
+                    if pb1.button("💾 핀 수정 저장", key=f"save_pin_{loc['id']}"):
+                        updated_img_url = upload_image_to_github(edit_pin_image) if edit_pin_image else loc.get("image_url", "")
+                        locations_data[idx]["name"] = edit_pin_name
+                        locations_data[idx]["period"] = edit_pin_period
+                        locations_data[idx]["lat"] = float(edit_pin_lat)
+                        locations_data[idx]["lon"] = float(edit_pin_lon)
+                        locations_data[idx]["summary"] = edit_pin_summary
+                        locations_data[idx]["detail"] = edit_pin_detail
+                        locations_data[idx]["image_url"] = updated_img_url
+                        if save_json_to_github("data/locations.json", locations_data, f"Edit map pin: {edit_pin_name}", "local_locations"):
+                            st.success("핀 정보가 수정되었습니다.")
+                            st.rerun()
+                        else:
+                            st.error("수정 저장 중 오류가 발생했습니다.")
+                    if pb2.button("🗑️ 핀 삭제", key=f"del_pin_{loc['id']}"):
+                        locations_data.pop(idx)
+                        save_json_to_github("data/locations.json", locations_data, f"Delete map pin: {loc['name']}", "local_locations")
+                        st.warning("핀이 삭제되었습니다.")
+                        st.rerun()
